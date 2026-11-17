@@ -22,6 +22,10 @@ public partial class MainWindow : Window
     private string? _filePath;
     private bool _systemOn;
     private bool _micOn;
+    private bool _filePaused;
+    private string _deviceFingerprint = string.Empty;
+    private int _deviceCheckTick;
+    private readonly AppSettings _settings = AppSettings.Load();
 
     public MainWindow()
     {
@@ -48,6 +52,7 @@ public partial class MainWindow : Window
         Closing += (_, _) =>
         {
             _meterTimer.Stop();
+            SaveSettings();
             _engine.StopAll();
             _virtualDevice?.Dispose();
             _speakerDevice?.Dispose();
@@ -65,15 +70,37 @@ public partial class MainWindow : Window
         var captures = AudioDeviceCatalog.CaptureDevices();
 
         VirtualSpeakerBox.ItemsSource = renders;
-        VirtualSpeakerBox.SelectedItem = _advice.VirtualSpeaker ?? renders.FirstOrDefault();
+        VirtualSpeakerBox.SelectedItem =
+            renders.FirstOrDefault(d => d.Id == _settings.VirtualSpeakerId)
+            ?? _advice.VirtualSpeaker
+            ?? renders.FirstOrDefault();
 
         SpeakerBox.ItemsSource = renders;
-        SpeakerBox.SelectedItem = renders.FirstOrDefault(d => d.IsDefault) ?? renders.FirstOrDefault();
+        SpeakerBox.SelectedItem =
+            renders.FirstOrDefault(d => d.Id == _settings.SpeakerId)
+            ?? renders.FirstOrDefault(d => d.IsDefault)
+            ?? renders.FirstOrDefault();
 
         MicBox.ItemsSource = captures;
-        MicBox.SelectedItem = _advice.VirtualMic ?? captures.FirstOrDefault();
+        MicBox.SelectedItem =
+            captures.FirstOrDefault(d => d.Id == _settings.MicId)
+            ?? _advice.VirtualMic
+            ?? captures.FirstOrDefault();
+
+        SystemVolume.Value = _settings.SystemVolume;
+        FileVolume.Value = _settings.FileVolume;
+        MicVolume.Value = _settings.MicVolume;
+        LoopBox.IsChecked = _settings.Loop;
+        MonitorFileBox.IsChecked = _settings.MonitorFile;
+
+        if (!string.IsNullOrWhiteSpace(_settings.LastFilePath) && File.Exists(_settings.LastFilePath))
+        {
+            _filePath = _settings.LastFilePath;
+            FilePathBox.Text = Path.GetFileName(_filePath);
+        }
 
         HintText.Text = _advice.Hint;
+        _deviceFingerprint = string.Empty;
         Log($"设备已刷新：{renders.Count} 个播放端点，{captures.Count} 个录音端点");
     }
 
@@ -162,7 +189,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            Log("① 启动失败：" + ex.Message);
+            Log("① 启动失败：" + Friendly(ex));
         }
     }
 
@@ -217,11 +244,14 @@ public partial class MainWindow : Window
 
             FileState.Text = "正在播放";
             FileState.Foreground = Brushes.SeaGreen;
+            FilePauseButton.IsEnabled = true;
+            FilePauseButton.Content = "暂停";
+            _filePaused = false;
             Log("② 开始播放 → " + target.FriendlyName + "：" + Path.GetFileName(_filePath));
         }
         catch (Exception ex)
         {
-            Log("② 播放失败：" + ex.Message);
+            Log("② 播放失败：" + Friendly(ex));
         }
     }
 
@@ -237,6 +267,39 @@ public partial class MainWindow : Window
         _engine.FileMonitor.Stop();
         FileState.Text = "未播放";
         FileState.Foreground = Brushes.Gray;
+        FilePauseButton.IsEnabled = false;
+        FilePauseButton.Content = "暂停";
+        FileProgress.Value = 0;
+        _filePaused = false;
+    }
+
+    private void OnPauseFile(object sender, RoutedEventArgs e)
+    {
+        if (!_engine.FileToVirtual.IsRunning)
+        {
+            return;
+        }
+
+        if (_filePaused)
+        {
+            _engine.FileToVirtual.Resume();
+            _engine.FileMonitor.Resume();
+            _filePaused = false;
+            FilePauseButton.Content = "暂停";
+            FileState.Text = "正在播放";
+            FileState.Foreground = Brushes.SeaGreen;
+            Log("② 继续播放");
+        }
+        else
+        {
+            _engine.FileToVirtual.Pause();
+            _engine.FileMonitor.Pause();
+            _filePaused = true;
+            FilePauseButton.Content = "继续";
+            FileState.Text = "已暂停";
+            FileState.Foreground = Brushes.DarkOrange;
+            Log("② 已暂停");
+        }
     }
 
     private void OnFileVolume(object sender, RoutedPropertyChangedEventArgs<double> e)
@@ -279,7 +342,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            Log("③ 监听失败：" + ex.Message);
+            Log("③ 监听失败：" + Friendly(ex));
         }
     }
 
@@ -327,6 +390,75 @@ public partial class MainWindow : Window
         SystemLevel.Value = _engine.SystemBroadcast.Level;
         FileLevel.Value = _engine.FileToVirtual.Level;
         MicLevel.Value = _engine.MicMonitor.Level;
+
+        var file = _engine.FileToVirtual;
+        if (file.IsRunning && file.Duration.TotalSeconds > 0)
+        {
+            FileProgress.Value = Math.Clamp(file.Position.TotalSeconds / file.Duration.TotalSeconds, 0, 1);
+        }
+
+        CheckDeviceChanges();
+    }
+
+    /// <summary>每 ~4.5 秒检查一次端点集合，变了就提醒刷新（不打断正在运行的管道）。</summary>
+    private void CheckDeviceChanges()
+    {
+        if (_deviceCheckTick++ % 30 != 0)
+        {
+            return;
+        }
+        try
+        {
+            var fingerprint = string.Join("|", AudioDeviceCatalog.RenderDevices().Select(d => d.Id))
+                              + "#"
+                              + string.Join("|", AudioDeviceCatalog.CaptureDevices().Select(d => d.Id));
+            if (string.IsNullOrEmpty(_deviceFingerprint))
+            {
+                _deviceFingerprint = fingerprint;
+                return;
+            }
+            if (fingerprint != _deviceFingerprint)
+            {
+                _deviceFingerprint = fingerprint;
+                HintText.Text = "检测到音频设备变化，请点「刷新设备」后重新选择。";
+            }
+        }
+        catch
+        {
+            // 音频服务短暂不可用时忽略
+        }
+    }
+
+    private static string Friendly(Exception ex)
+    {
+        var message = ex.Message;
+        if (message.Contains("8889000A") || message.Contains("DEVICE_IN_USE"))
+        {
+            return "设备被其他程序独占（常见于 Voicemeeter 正在运行）。请关闭它，或换一个设备后重试。";
+        }
+        if (message.Contains("88890004"))
+        {
+            return "音频设备已断开或被禁用，请重新选择设备。";
+        }
+        if (message.Contains("88890008"))
+        {
+            return "设备不支持当前格式（采样率 / 位深），请换一个设备试试。";
+        }
+        return message;
+    }
+
+    private void SaveSettings()
+    {
+        _settings.VirtualSpeakerId = (VirtualSpeakerBox.SelectedItem as AudioDeviceInfo)?.Id;
+        _settings.SpeakerId = (SpeakerBox.SelectedItem as AudioDeviceInfo)?.Id;
+        _settings.MicId = (MicBox.SelectedItem as AudioDeviceInfo)?.Id;
+        _settings.SystemVolume = SystemVolume.Value;
+        _settings.FileVolume = FileVolume.Value;
+        _settings.MicVolume = MicVolume.Value;
+        _settings.Loop = LoopBox.IsChecked == true;
+        _settings.MonitorFile = MonitorFileBox.IsChecked == true;
+        _settings.LastFilePath = _filePath;
+        _settings.Save();
     }
 
     private void ReportError(string scope, string message)

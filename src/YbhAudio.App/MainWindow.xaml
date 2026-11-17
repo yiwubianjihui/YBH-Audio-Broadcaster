@@ -135,20 +135,25 @@
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
-                                <ColumnDefinition Width="150" />
+                                <ColumnDefinition Width="130" />
                             </Grid.ColumnDefinitions>
-                            <Button x:Name="FilePlayButton" Content="播放" Click="OnPlayFile" MinWidth="76" Padding="12,5" />
-                            <Button Grid.Column="1" Content="停止" Click="OnStopFile" MinWidth="76" Padding="12,5" Margin="8,0,0,0" />
-                            <CheckBox Grid.Column="2" x:Name="LoopBox" Content="循环" Margin="14,0,0,0" VerticalAlignment="Center" />
-                            <CheckBox Grid.Column="3" x:Name="MonitorFileBox" Content="本地也听"
-                                      Margin="14,0,0,0" VerticalAlignment="Center" IsChecked="True" />
-                            <TextBlock Grid.Column="4" x:Name="FileState" Text="未播放" Style="{StaticResource StateText}" />
-                            <TextBlock Grid.Column="5" Text="音量" VerticalAlignment="Center" Margin="0,0,8,0" />
-                            <Slider Grid.Column="6" x:Name="FileVolume" Minimum="0" Maximum="1.5" Value="1"
+                            <Button x:Name="FilePlayButton" Content="播放" Click="OnPlayFile" MinWidth="66" Padding="10,5" />
+                            <Button Grid.Column="1" x:Name="FilePauseButton" Content="暂停" Click="OnPauseFile"
+                                    MinWidth="66" Padding="10,5" Margin="8,0,0,0" IsEnabled="False" />
+                            <Button Grid.Column="2" Content="停止" Click="OnStopFile" MinWidth="66" Padding="10,5" Margin="8,0,0,0" />
+                            <CheckBox Grid.Column="3" x:Name="LoopBox" Content="循环" Margin="12,0,0,0" VerticalAlignment="Center" />
+                            <CheckBox Grid.Column="4" x:Name="MonitorFileBox" Content="本地也听"
+                                      Margin="12,0,0,0" VerticalAlignment="Center" IsChecked="True" />
+                            <TextBlock Grid.Column="5" x:Name="FileState" Text="未播放" Style="{StaticResource StateText}" />
+                            <TextBlock Grid.Column="6" Text="音量" VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <Slider Grid.Column="7" x:Name="FileVolume" Minimum="0" Maximum="1.5" Value="1"
                                     ValueChanged="OnFileVolume" VerticalAlignment="Center" />
                         </Grid>
+                        <ProgressBar x:Name="FileProgress" Height="4" Maximum="1" Margin="0,8,0,0"
+                                     Foreground="#93C5FD" Background="#E5E7EB" BorderThickness="0" />
                         <ProgressBar x:Name="FileLevel" Style="{StaticResource Meter}" />
                     </StackPanel>
                 </Border>

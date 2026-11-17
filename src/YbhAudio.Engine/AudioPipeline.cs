@@ -26,6 +26,34 @@ public sealed class AudioPipeline : IDisposable
 
     public bool IsRunning { get; private set; }
 
+    public bool IsPaused => _output?.PlaybackState == PlaybackState.Paused;
+
+    public TimeSpan Position => _fileReader?.CurrentTime ?? TimeSpan.Zero;
+
+    public TimeSpan Duration => _fileReader?.TotalTime ?? TimeSpan.Zero;
+
+    public void Pause()
+    {
+        try
+        {
+            _output?.Pause();
+        }
+        catch
+        {
+        }
+    }
+
+    public void Resume()
+    {
+        try
+        {
+            _output?.Play();
+        }
+        catch
+        {
+        }
+    }
+
     public string? CurrentFile { get; private set; }
 
     public float Volume

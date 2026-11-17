@@ -35,6 +35,23 @@ Windows 没有用户态 API 可以「创建一个麦克风端点」。`IMMDevice
 
 引擎里的 `VirtualDeviceAdvisor` 就是按这两个名字做前缀匹配的（`YbhSpeakerKeyword` / `YbhMicKeyword`）。
 
+## 两条落地路径
+
+**A. 从 MSVAD 示例自己写（真正的自研）**
+
+按下面「实现路线」做，工作量约 1500–2500 行 C++。好处是完全可控、许可证干净，适合长期维护。
+
+**B. 基于 Scream 改造（更快跑通）**
+
+[Scream](https://github.com/duncanthrax/scream) 是 MS-PL 许可的完整虚拟声卡驱动（MSVAD 衍生，已被大量使用）。它目前只做 render（虚拟扬声器 → 网络），需要：
+
+1. 保留它的 `adapter` / `miniport` / INF 骨架；
+2. 在 `CMiniportWaveCyclic` 里增加一个 capture 流，从同一个环形缓冲读（复用本目录的 `ringbuffer.h`）；
+3. 端点名改成 `YBH Virtual Speaker` / `YBH Virtual Mic`；
+4. 在 `LICENSE` 里保留 MS-PL 声明（MS-PL 与 MIT 兼容，可再分发）。
+
+路径 B 能把「驱动能装、端点能出现」这一步从几周缩短到几天，适合先把端到端打通，再决定是否重写成完全自研。
+
 ## 实现路线（基于微软 MSVAD `simple` 示例）
 
 1. 从 [Windows-driver-samples/audio/sysvad](https://github.com/microsoft/Windows-driver-samples/tree/main/audio/sysvad) 或 MSVAD `simple` 复制工程。
